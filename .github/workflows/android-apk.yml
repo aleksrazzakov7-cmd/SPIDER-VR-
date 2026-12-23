@@ -68,20 +68,20 @@ jobs:
         shell: bash
         run: |
           rm -rf /tmp/godot_android_source
-          mkdir -p /tmp/godot_android_source android
+          mkdir -p /tmp/godot_android_source android/build
           unzip -q "$HOME/.local/share/godot/export_templates/4.3.stable/android_source.zip" -d /tmp/godot_android_source
           echo "Android template archive contents:"
           find /tmp/godot_android_source -maxdepth 3 -type f -name gradlew -print
           GRADLEW="$(find /tmp/godot_android_source -maxdepth 3 -type f -name gradlew | head -n 1)"
           test -n "$GRADLEW"
           TEMPLATE_ROOT="$(dirname "$GRADLEW")"
-          cp -a "$TEMPLATE_ROOT"/. android/
-          chmod +x android/gradlew
-          test -s android/config.gradle
-          sed -i "s/compileSdk         : 34/compileSdk         : 35/" android/config.gradle
-          sed -i "s/targetSdk          : 34/targetSdk          : 35/" android/config.gradle
-          sed -i "s/buildTools         : '34.0.0'/buildTools         : '35.0.0'/" android/config.gradle
-          grep -E "compileSdk|targetSdk|buildTools|ndkVersion" android/config.gradle
+          cp -a "$TEMPLATE_ROOT"/. android/build/
+          chmod +x android/build/gradlew
+          test -s android/build/config.gradle
+          sed -i "s/compileSdk         : 34/compileSdk         : 35/" android/build/config.gradle
+          sed -i "s/targetSdk          : 34/targetSdk          : 35/" android/build/config.gradle
+          sed -i "s/buildTools         : '34.0.0'/buildTools         : '35.0.0'/" android/build/config.gradle
+          grep -E "compileSdk|targetSdk|buildTools|ndkVersion" android/build/config.gradle
 
       - name: Export debug APK with native hand tracking
         shell: bash
