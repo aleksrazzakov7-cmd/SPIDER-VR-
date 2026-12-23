@@ -733,7 +733,10 @@ func _update_multi_web_swing(delta: float) -> void:
         tether["length"] = maxf(3.2, float(tether["length"]) - web_reel_speed * delta)
         hand_webs[side] = tether
         var anchor: Vector3 = tether["anchor"]
-        var offset := camera.global_position - anchor
+        var tether_point := camera.global_position
+        if tracked_hands.has(side):
+            tether_point = camera.to_global(tracked_hands[side][0])
+        var offset := tether_point - anchor
         if offset.length() > 0.001:
             player_body.velocity += -offset.normalized() * (web_pull_acceleration * delta / maxf(1.0, float(attached_count)))
 
@@ -746,14 +749,17 @@ func _update_multi_web_swing(delta: float) -> void:
                 continue
             var anchor: Vector3 = tether["anchor"]
             var length := float(tether["length"])
-            var offset := camera.global_position - anchor
+            var tether_point := camera.global_position
+            if tracked_hands.has(side):
+                tether_point = camera.to_global(tracked_hands[side][0])
+            var offset := tether_point - anchor
             var distance := offset.length()
             if distance <= length or distance < 0.001:
                 continue
             var direction := offset / distance
             var extension := distance - length
-            var corrected_head := anchor + direction * length
-            player_body.move_and_collide(corrected_head - camera.global_position, false)
+            var corrected_hand := anchor + direction * length
+            player_body.move_and_collide(corrected_hand - tether_point, false)
             var radial_speed := player_body.velocity.dot(direction)
             if radial_speed > 0.0:
                 player_body.velocity -= direction * radial_speed
