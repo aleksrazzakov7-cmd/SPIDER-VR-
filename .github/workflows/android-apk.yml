@@ -44,10 +44,10 @@ jobs:
           unzip -o -q -j /tmp/templates.tpz -d "$HOME/.local/share/godot/export_templates/4.3.stable"
           echo "GODOT_BIN=/tmp/godot/Godot_v4.3-stable_linux.x86_64" >> "$GITHUB_ENV"
 
-      - name: Install Android template and export debug APK
+      - name: Export debug APK
         run: |
           mkdir -p build
-          "$GODOT_BIN" --headless --path . --install-android-build-template --export-debug Android build/SPIDER-VR-debug.apk
+          "$GODOT_BIN" --headless --path . --export-debug Android build/SPIDER-VR-debug.apk
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
