@@ -379,7 +379,7 @@ func _update_hand_rig(side: String, points: Array[Vector3]) -> void:
         var direction := finish - start
         bones[i].position = (start + finish) * 0.5
         if direction.length() > 0.001:
-            bones[i].scale = Vector3.ONE * Vector3(1.0, direction.length(), 1.0)
+            bones[i].scale = Vector3(1.0, direction.length(), 1.0)
             bones[i].quaternion = Quaternion(Vector3.UP, direction.normalized())
 
     var palm_center := (points[0] + points[5] + points[9] + points[17]) * 0.25
@@ -430,7 +430,7 @@ func _update_hand_aim() -> void:
         aim_dot.visible = false
         return
     var side = tracked_hands.keys()[0]
-    var points: Array = tracked_hands[side]
+    var points: Array[Vector3] = tracked_hands[side]
     var origin := camera.to_global(points[0])
     var direction := (camera.global_basis * _hand_palm_direction(points)).normalized()
     var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * web_range)
