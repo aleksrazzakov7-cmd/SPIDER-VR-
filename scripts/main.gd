@@ -456,7 +456,11 @@ func _update_hand_aim() -> void:
         aim_valid = false
         aim_dot.visible = false
         return
-    var side = tracked_hands.keys()[0]
+    var side = "Right" if tracked_hands.has("Right") else tracked_hands.keys()[0]
+    for candidate in tracked_hands.keys():
+        if bool(hand_pose_state.get(candidate, false)):
+            side = candidate
+            break
     var points: Array[Vector3] = tracked_hands[side]
     var origin := camera.to_global(points[0])
     var direction := (camera.global_basis * _hand_palm_direction(points)).normalized()
