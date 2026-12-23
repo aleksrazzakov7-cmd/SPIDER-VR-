@@ -90,6 +90,23 @@ jobs:
           test -s build/SPIDER-VR-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions build/SPIDER-VR-debug.apk | grep -q "android.permission.CAMERA"
           unzip -l build/SPIDER-VR-debug.apk | grep -q "lib/arm64-v8a/libgodot_android.so"
+          unzip -l build/SPIDER-VR-debug.apk | grep -q "assets/hand_landmarker.task"
+          FOUND_PLUGIN_CLASS=0
+          while IFS= read -r DEX_FILE; do
+            if unzip -p build/SPIDER-VR-debug.apk "$DEX_FILE" | strings | grep -q "SpiderHandTrackingPlugin"; then
+              FOUND_PLUGIN_CLASS=1
+            fi
+          done < <(unzip -Z1 build/SPIDER-VR-debug.apk | grep -E '^classes([0-9]+)?\.dex
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SPIDER-VR-Android-APK
+          path: build/SPIDER-VR-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+)
+          test "$FOUND_PLUGIN_CLASS" -eq 1
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
