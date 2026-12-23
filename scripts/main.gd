@@ -345,10 +345,10 @@ func _update_swing(delta: float) -> void:
     var distance := offset.length()
     var radial := offset.normalized() if distance > 0.001 else Vector3.UP
 
-    # Reel the web in gradually. The shortening rope transfers its tension to the player,
-    # allowing an upward pull when the anchor is above the player.
+    # Pull toward the anchor while shortening the line. If the anchor is above,
+    # the pull has an upward component; gravity and tangential velocity still create a swing.
     rope_length = maxf(4.5, rope_length - web_reel_speed * delta)
-
+    player_body.velocity += -radial * 16.0 * delta
     player_body.velocity += Vector3.DOWN * gravity * delta
     var predicted_head := head_pos + player_body.velocity * delta
     var predicted_offset := predicted_head - web_anchor
