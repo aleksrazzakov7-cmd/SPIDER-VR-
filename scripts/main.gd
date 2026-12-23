@@ -343,11 +343,11 @@ func _create_hand_rig(side: String) -> Dictionary:
     var bones: Array[MeshInstance3D] = []
     for pair in HAND_BONE_PAIRS:
         var bone := MeshInstance3D.new()
-        var segment := CylinderMesh.new()
-        segment.top_radius = 0.008
-        segment.bottom_radius = 0.010
+        var segment := CapsuleMesh.new()
+        segment.radius = 0.011
         segment.height = 1.0
-        segment.radial_segments = 7
+        segment.radial_segments = 8
+        segment.rings = 4
         bone.mesh = segment
         bone.material_override = glove_mat
         root.add_child(bone)
@@ -361,6 +361,24 @@ func _create_hand_rig(side: String) -> Dictionary:
     palm.scale = Vector3(1.25, 1.0, 0.42)
     palm.material_override = glove_mat
     root.add_child(palm)
+
+    var palm_plate := MeshInstance3D.new()
+    var palm_plate_mesh := BoxMesh.new()
+    palm_plate_mesh.size = Vector3(0.092, 0.102, 0.016)
+    palm_plate.mesh = palm_plate_mesh
+    palm_plate.material_override = glove_mat
+    root.add_child(palm_plate)
+
+    var knuckle_marks: Array[MeshInstance3D] = []
+    for i in range(4):
+        var mark := MeshInstance3D.new()
+        var mark_mesh := SphereMesh.new()
+        mark_mesh.radius = 0.009
+        mark_mesh.height = 0.012
+        mark.mesh = mark_mesh
+        mark.material_override = seam_mat
+        root.add_child(mark)
+        knuckle_marks.append(mark)
 
     var cuff := MeshInstance3D.new()
     var cuff_mesh := CylinderMesh.new()
@@ -377,7 +395,7 @@ func _create_hand_rig(side: String) -> Dictionary:
     shooter.mesh = shooter_mesh
     shooter.material_override = seam_mat
     root.add_child(shooter)
-    return {"root": root, "joints": joints, "bones": bones, "palm": palm, "cuff": cuff, "shooter": shooter}
+    return {"root": root, "joints": joints, "bones": bones, "palm": palm, "palm_plate": palm_plate, "knuckle_marks": knuckle_marks, "cuff": cuff, "shooter": shooter}
 
 func _update_hand_rig(side: String, points: Array[Vector3]) -> void:
     var rig: Dictionary
@@ -405,6 +423,19 @@ func _update_hand_rig(side: String, points: Array[Vector3]) -> void:
 
     var palm_center := (points[0] + points[5] + points[9] + points[17]) * 0.25
     (rig["palm"] as MeshInstance3D).position = palm_center
+    var across_palm := (points[5] - points[17]).normalized()
+    var finger_axis := (points[9] - points[0]).normalized()
+    var palm_normal := across_palm.cross(finger_axis).normalized()
+    if palm_normal.length() < 0.1:
+        palm_normal = Vector3(0, 0, 1)
+    var palm_basis := Basis(across_palm, finger_axis, palm_normal).orthonormalized()
+    var palm_plate := rig["palm_plate"] as MeshInstance3D
+    palm_plate.position = palm_center + palm_normal * 0.012
+    palm_plate.basis = palm_basis
+    var knuckle_marks: Array = rig["knuckle_marks"]
+    for i in range(4):
+        var finger_base: Vector3 = points[[5, 9, 13, 17][i]]
+        knuckle_marks[i].position = finger_base + palm_normal * 0.014
     var forearm_direction := (points[9] - points[0]).normalized()
     (rig["cuff"] as MeshInstance3D).position = points[0] - forearm_direction * 0.035
     (rig["cuff"] as MeshInstance3D).quaternion = Quaternion(Vector3.UP, forearm_direction)
