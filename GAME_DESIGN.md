@@ -17,6 +17,7 @@ A first-person stereoscopic mobile VR Spider-Man-inspired game for a Samsung Gal
 - The web direction comes from the tracked hand orientation, not the head/camera direction.
 - Show a reticle/aim dot at the projected impact point. Change its color when a valid attachment surface is found.
 - The web only attaches after a valid finger-pose shot; merely looking at a building must not attach it.
+- Buildings have physical collision: the player cannot pass through them, can collide with them, attach webs to their surfaces, and climb their walls.
 - Releasing the pose releases the web.
 - Both hands can hold separate webs simultaneously.
 - If aimed into open sky, the web travels away and does not attach.
