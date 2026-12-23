@@ -72,11 +72,11 @@ jobs:
           TEMPLATE_ROOT="$(dirname "$GRADLEW")"
           cp -a "$TEMPLATE_ROOT"/. android/
           chmod +x android/gradlew
-          test -s android/app/config.gradle
-          sed -i "s/compileSdk         : 34/compileSdk         : 35/" android/app/config.gradle
-          sed -i "s/targetSdk          : 34/targetSdk          : 35/" android/app/config.gradle
-          sed -i "s/buildTools         : '34.0.0'/buildTools         : '35.0.0'/" android/app/config.gradle
-          grep -E "compileSdk|targetSdk|buildTools|ndkVersion" android/app/config.gradle
+          test -s android/config.gradle
+          sed -i "s/compileSdk         : 34/compileSdk         : 35/" android/config.gradle
+          sed -i "s/targetSdk          : 34/targetSdk          : 35/" android/config.gradle
+          sed -i "s/buildTools         : '34.0.0'/buildTools         : '35.0.0'/" android/config.gradle
+          grep -E "compileSdk|targetSdk|buildTools|ndkVersion" android/config.gradle
 
       - name: Import and validate Godot project
         run: |
