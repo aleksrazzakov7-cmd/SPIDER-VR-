@@ -17,13 +17,27 @@ var yaw := 0.0
 var pitch := 0.0
 var sensor_seen := false
 var city_root: Node3D
+var xr_interface: XRInterface
+var xr_status := "VR not initialized"
 
 func _ready() -> void:
     _build_test_city()
     _build_camera()
     _build_hud()
+    _initialize_mobile_vr()
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
     _reset_gyro_center()
+
+func _initialize_mobile_vr() -> void:
+    xr_interface = XRServer.find_interface("Native mobile")
+    if xr_interface == null:
+        xr_status = "Native mobile VR interface unavailable"
+        return
+    if xr_interface.initialize():
+        get_viewport().use_xr = true
+        xr_status = "Mobile VR initialized"
+    else:
+        xr_status = "Mobile VR initialization failed"
 
 func _build_camera() -> void:
     camera = Camera3D.new()
@@ -143,6 +157,7 @@ func _physics_process(delta: float) -> void:
         var gyro := Input.get_gyroscope()
         status_label.text = "SPIDER VR | GYRO " + ("ON" if gyro_enabled else "OFF")
         status_label.text += "\nSensor: " + ("receiving data" if gyro.length_squared() > 0.000001 else "no motion data")
+        status_label.text += "\\n" + xr_status
         status_label.text += " | R recalibrate | G toggle"
 
 func _update_gyro(delta: float) -> void:
