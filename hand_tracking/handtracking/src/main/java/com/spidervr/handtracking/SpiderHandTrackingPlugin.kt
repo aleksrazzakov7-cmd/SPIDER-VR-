@@ -2,6 +2,7 @@ package com.spidervr.handtracking
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Matrix
 import android.os.SystemClock
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -115,7 +116,13 @@ class SpiderHandTrackingPlugin(godot: Godot) : GodotPlugin(godot) {
                 }
             }
             bitmap.setPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
-            val mpImage = BitmapImageBuilder(bitmap).build()
+            val rotation = Matrix().apply {
+                postRotate(image.imageInfo.rotationDegrees.toFloat())
+            }
+            val uprightBitmap = Bitmap.createBitmap(
+                bitmap, 0, 0, bitmap.width, bitmap.height, rotation, true
+            )
+            val mpImage = BitmapImageBuilder(uprightBitmap).build()
             val timestamp = maxOf(SystemClock.uptimeMillis(), lastTimestamp + 1L)
             lastTimestamp = timestamp
             val result = landmarker?.detectForVideo(mpImage, timestamp)
@@ -123,6 +130,7 @@ class SpiderHandTrackingPlugin(godot: Godot) : GodotPlugin(godot) {
                 val payload = serializeResult(result)
                 if (running.get()) emitSignal(HANDS_FRAME.name, payload)
             }
+            if (uprightBitmap !== bitmap) uprightBitmap.recycle()
             bitmap.recycle()
         } catch (error: Exception) {
             emitError("Ошибка обработки кадра камеры: ${error.message}")
