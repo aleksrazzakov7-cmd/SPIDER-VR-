@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.spidervr.handtracking'
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 23
+        targetSdk 35
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    libraryVariants.configureEach { variant ->
+        variant.outputs.configureEach { output ->
+            output.outputFileName = "SpiderHandTracking.${variant.name}.aar"
+        }
+    }
+}
+
+dependencies {
+    compileOnly 'org.godotengine:godot:4.3.0.stable'
+    implementation 'androidx.core:core-ktx:1.15.0'
+    implementation 'androidx.camera:camera-camera2:1.4.2'
+    implementation 'androidx.camera:camera-lifecycle:1.4.2'
+    implementation 'androidx.camera:camera-core:1.4.2'
+    implementation 'com.google.mediapipe:tasks-vision:0.10.22'
+}
+
+def modelFile = file('src/main/assets/hand_landmarker.task')
+tasks.register('downloadHandModel') {
+    outputs.file(modelFile)
+    doLast {
+        if (!modelFile.exists() || modelFile.length() == 0) {
+            modelFile.parentFile.mkdirs()
+            ant.get(src: 'https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/resolve/main/hand_landmarker.task',
+                    dest: modelFile, skipexisting: false)
+        }
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+        modelFile.withInputStream { input ->
+            byte[] buffer = new byte[8192]
+            int read
+            while ((read = input.read(buffer)) > 0) digest.update(buffer, 0, read)
+        }
+        def actual = digest.digest().collect { String.format('%02x', it) }.join()
+        def expected = 'fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1'
+        if (actual != expected) throw new GradleException("Hand model checksum mismatch: ${actual}")
+    }
+}
+tasks.named('preBuild').configure { dependsOn('downloadHandModel') }
