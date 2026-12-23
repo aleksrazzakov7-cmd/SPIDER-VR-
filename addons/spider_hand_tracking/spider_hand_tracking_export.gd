@@ -18,8 +18,8 @@ class AndroidExportPlugin extends EditorExportPlugin:
 
     func _get_android_libraries(_platform: EditorExportPlatform, debug: bool) -> PackedStringArray:
         if debug:
-            return PackedStringArray(["addons/spider_hand_tracking/bin/debug/SpiderHandTracking.debug.aar"])
-        return PackedStringArray(["addons/spider_hand_tracking/bin/release/SpiderHandTracking.release.aar"])
+            return PackedStringArray(["spider_hand_tracking/bin/debug/SpiderHandTracking.debug.aar"])
+        return PackedStringArray(["spider_hand_tracking/bin/release/SpiderHandTracking.release.aar"])
 
     func _get_android_dependencies(_platform: EditorExportPlatform, _debug: bool) -> PackedStringArray:
         return PackedStringArray([
