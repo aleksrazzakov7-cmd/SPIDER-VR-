@@ -90,8 +90,9 @@ jobs:
 
       - name: Verify mobile VR export configuration
         run: |
-          grep -q "xr_features/xr_mode=1" export_presets.cfg
+          grep -q "xr_features/xr_mode=0" export_presets.cfg
           grep -q "screen/orientation=1" export_presets.cfg
+          ! grep -q "xr/openxr/enabled=true" project.godot
           grep -q "get_viewport().use_xr = true" scripts/main.gd
           grep -q "Native mobile" scripts/main.gd
 
