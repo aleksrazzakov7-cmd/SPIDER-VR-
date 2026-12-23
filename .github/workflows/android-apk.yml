@@ -96,6 +96,7 @@ jobs:
           grep -q "get_viewport().use_xr = true" scripts/main.gd
           grep -q "Native mobile" scripts/main.gd
           grep -q "index_folded and ring_folded" scripts/main.gd
+          grep -q "toward the middle-finger base" scripts/main.gd
           grep -q 'addons/spider_hand_tracking/bin/debug/SpiderHandTracking.debug.aar' addons/spider_hand_tracking/spider_hand_tracking_export.gd
 
       - name: Export debug APK with native hand tracking
