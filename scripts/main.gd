@@ -273,7 +273,7 @@ func _process_hands(hands: Array) -> void:
             var previous: Array[Vector3] = hand_smoothed_points[side]
             if previous.size() == points.size():
                 for point_index in range(points.size()):
-                    points[point_index] = previous[point_index].lerp(points[point_index], 0.42)
+                    points[point_index] = previous[point_index].lerp(points[point_index], 0.78)
         hand_smoothed_points[side] = points.duplicate()
         seen[side] = true
         tracked_hands[side] = points
@@ -287,7 +287,7 @@ func _process_hands(hands: Array) -> void:
             training_hand_seen = true
             training_pose_seen = true
             if not was_pose and training_status_label:
-                training_status_label.text = "Жест паутины распознан. Теперь разожми средний и безымянный пальцы."
+                training_status_label.text = "Жест паутины распознан. Разогни указательный палец или раскрой ладонь, чтобы отпустить трос."
         elif was_pose:
             _release_hand_web(side)
             if training_pose_seen:
@@ -305,7 +305,7 @@ func _process_hands(hands: Array) -> void:
             hand_pose_state[side] = false
 
     if training_hand_seen and not training_pose_seen and training_status_label:
-        training_status_label.text = "Рука найдена. Согни средний и безымянный пальцы."
+        training_status_label.text = "Рука найдена. Согни указательный и безымянный пальцы, оставив средний и мизинец вытянутыми."
     elif training_pose_seen and not training_release_seen and training_status_label:
         training_status_label.text = "Жест распознан. Разожми пальцы, чтобы завершить обучение."
     elif training_release_seen and training_status_label:
@@ -442,12 +442,13 @@ func _update_hand_rig(side: String, points: Array[Vector3]) -> void:
     (rig["shooter"] as MeshInstance3D).position = points[0] - forearm_direction * 0.005 + Vector3(0, 0.035, 0.012)
 
 func _is_web_pose(points: Array[Vector3]) -> bool:
-    var wrist := points[0]
-    var index_extended := wrist.distance_to(points[8]) > wrist.distance_to(points[5]) * 1.16
-    var middle_folded := wrist.distance_to(points[12]) < wrist.distance_to(points[9]) * 1.10
-    var ring_folded := wrist.distance_to(points[16]) < wrist.distance_to(points[13]) * 1.10
-    var pinky_extended := wrist.distance_to(points[20]) > wrist.distance_to(points[17]) * 1.14
-    return index_extended and middle_folded and ring_folded and pinky_extended
+    # Web-shooter pose: curl index + ring, keep middle + pinky extended.
+    # Compare each fingertip to its PIP joint to reduce hand-size sensitivity.
+    var index_folded := points[8].distance_to(points[6]) < points[6].distance_to(points[5]) * 1.08
+    var ring_folded := points[16].distance_to(points[14]) < points[14].distance_to(points[13]) * 1.08
+    var middle_extended := points[12].distance_to(points[10]) > points[10].distance_to(points[9]) * 1.12
+    var pinky_extended := points[20].distance_to(points[18]) > points[18].distance_to(points[17]) * 1.10
+    return index_folded and ring_folded and middle_extended and pinky_extended
 
 func _hand_palm_direction(points: Array[Vector3]) -> Vector3:
     # The index finger is held extended in the web-shooting pose, so its
