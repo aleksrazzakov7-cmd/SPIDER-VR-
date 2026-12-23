@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.CAMERA" />
+    <application>
+        <meta-data
+            android:name="org.godotengine.plugin.v2.SpiderHandTracking"
+            android:value="com.spidervr.handtracking.SpiderHandTrackingPlugin" />
+    </application>
+</manifest>
