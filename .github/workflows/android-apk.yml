@@ -46,7 +46,7 @@ jobs:
 
       - name: Install Godot Android Gradle template
         run: |
-          "$GODOT_BIN" --headless --editor --path . --install-android-build-template
+          "$GODOT_BIN" --headless --editor --path . --install-android-build-template --quit
 
       - name: Export debug APK
         run: |
