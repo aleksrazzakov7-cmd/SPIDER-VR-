@@ -4,7 +4,7 @@ extends Node3D
 @export_range(0.1, 3.0, 0.05) var gyro_sensitivity := 1.0
 @export var gravity := 24.0
 @export var web_range := 110.0
-@export var swing_pull := 18.0
+@export var web_reel_speed := 1.35
 @export var player_radius := 0.38
 @export var player_height := 1.7
 
@@ -23,13 +23,22 @@ var camera_permission_status := "Camera permission not checked"
 
 var web_anchor := Vector3.ZERO
 var web_attached := false
+var web_visible := false
 var rope_length := 0.0
+var web_flight_left := 0.0
+var web_end := Vector3.ZERO
 var web_mesh: MeshInstance3D
 var web_line: ImmediateMesh
 var aim_dot: MeshInstance3D
 var aim_valid := false
 var aim_point := Vector3.ZERO
-var debug_web_held := false
+var startup_panel: PanelContainer
+var startup_timer: Timer
+
+const SPAWN_BUILDING_X := 2
+const SPAWN_BUILDING_Z := 0
+const SPAWN_BUILDING_HEIGHT := 60.0
+const SPAWN_BUILDING_WIDTH := 14.0
 
 func _ready() -> void:
     _build_test_city()
@@ -37,6 +46,7 @@ func _ready() -> void:
     _build_web_visual()
     _build_aim_dot()
     _build_status()
+    _build_startup_controls()
     _request_camera_permission()
     _initialize_mobile_vr()
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -44,14 +54,14 @@ func _ready() -> void:
 
 func _request_camera_permission() -> void:
     if OS.get_name() != "Android":
-        camera_permission_status = "Camera tracking needs Android hand-tracking bridge"
+        camera_permission_status = "Android camera is required for future hand tracking"
         return
     var granted := OS.get_granted_permissions()
     if "android.permission.CAMERA" in granted:
-        camera_permission_status = "Android camera permission granted"
+        camera_permission_status = "Camera permission granted; hand tracking plugin is not installed"
     else:
         var requested := OS.request_permissions()
-        camera_permission_status = "Permission request sent: " + str(requested)
+        camera_permission_status = "Camera permission request: " + str(requested) + "; hand tracking plugin is not installed"
 
 func _initialize_mobile_vr() -> void:
     xr_interface = XRServer.find_interface("Native mobile")
@@ -68,7 +78,7 @@ func _initialize_mobile_vr() -> void:
 func _build_player() -> void:
     player_body = CharacterBody3D.new()
     player_body.name = "PlayerCollisionBody"
-    player_body.position = Vector3(0, player_height * 0.5 + 0.03, 0)
+    player_body.position = Vector3(SPAWN_BUILDING_X * 21.0, SPAWN_BUILDING_HEIGHT + player_height * 0.5 + 0.08, SPAWN_BUILDING_Z * 21.0)
     add_child(player_body)
 
     var capsule := CapsuleShape3D.new()
@@ -80,7 +90,6 @@ func _build_player() -> void:
 
     xr_origin = XROrigin3D.new()
     xr_origin.name = "XROrigin"
-    xr_origin.position = Vector3(0, 0, 0)
     player_body.add_child(xr_origin)
 
     camera = XRCamera3D.new()
@@ -94,16 +103,48 @@ func _build_status() -> void:
     add_child(layer)
     var panel := PanelContainer.new()
     panel.position = Vector2(16, 16)
-    panel.custom_minimum_size = Vector2(470, 150)
+    panel.custom_minimum_size = Vector2(540, 160)
     layer.add_child(panel)
     var column := VBoxContainer.new()
     panel.add_child(column)
     status_label = Label.new()
     status_label.text = "SPIDER VR | STARTING"
     column.add_child(status_label)
-    var help := Label.new()
-    help.text = "Desktop debug: mouse click shoots/releases; R recenters gyro; G toggles gyro."
-    column.add_child(help)
+
+func _build_startup_controls() -> void:
+    var layer := CanvasLayer.new()
+    layer.layer = 5
+    add_child(layer)
+    startup_panel = PanelContainer.new()
+    startup_panel.anchor_left = 0.5
+    startup_panel.anchor_right = 0.5
+    startup_panel.anchor_top = 0.5
+    startup_panel.anchor_bottom = 0.5
+    startup_panel.offset_left = -300
+    startup_panel.offset_right = 300
+    startup_panel.offset_top = -205
+    startup_panel.offset_bottom = 205
+    layer.add_child(startup_panel)
+
+    var column := VBoxContainer.new()
+    column.add_theme_constant_override("separation", 10)
+    startup_panel.add_child(column)
+    var title := Label.new()
+    title.text = "SPIDER VR — УПРАВЛЕНИЕ"
+    title.add_theme_font_size_override("font_size", 25)
+    column.add_child(title)
+
+    var controls := Label.new()
+    controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    controls.text = "ВЗГЛЯД: гироскоп телефона.\nR: заново выставить центр гироскопа.\nG: включить/выключить гироскоп (тест).\nПК: удерживай левую кнопку мыши для тестового выстрела, отпусти для сброса паутины.\n\nПЛАНИРУЕМОЕ УПРАВЛЕНИЕ: средний + безымянный палец — выстрел; разжать — отпустить; другая рука — круглое меню режимов.\n\nОТСЛЕЖИВАНИЕ РУК ПОКА НЕ ПОДКЛЮЧЕНО. Разрешение камеры само по себе пальцы не распознаёт."
+    controls.add_theme_font_size_override("font_size", 17)
+    column.add_child(controls)
+
+    var close_button := Button.new()
+    close_button.text = "ПОНЯТНО"
+    close_button.custom_minimum_size.y = 48
+    close_button.pressed.connect(func(): startup_panel.visible = false)
+    column.add_child(close_button)
 
 func _build_web_visual() -> void:
     web_line = ImmediateMesh.new()
@@ -124,6 +165,37 @@ func _build_aim_dot() -> void:
     mat.albedo_color = Color(1.0, 0.25, 0.18)
     aim_dot.material_override = mat
     add_child(aim_dot)
+
+func _make_building_material(rng: RandomNumberGenerator) -> ShaderMaterial:
+    var shader := Shader.new()
+    shader.code = """
+shader_type spatial;
+uniform vec3 wall_color : source_color = vec3(0.12, 0.17, 0.24);
+uniform vec3 window_color : source_color = vec3(0.75, 0.86, 1.0);
+uniform vec2 window_grid = vec2(7.0, 18.0);
+uniform float night_factor = 0.42;
+void fragment() {
+    vec2 grid_uv = UV * window_grid;
+    vec2 cell = fract(grid_uv);
+    vec2 edge_dist = min(cell, vec2(1.0) - cell);
+    float frame = step(0.10, edge_dist.x) * step(0.12, edge_dist.y);
+    float row_id = floor(grid_uv.y);
+    float col_id = floor(grid_uv.x);
+    float hash_value = fract(sin(dot(vec2(row_id, col_id), vec2(12.9898, 78.233))) * 43758.5453);
+    float lit = step(0.34, hash_value);
+    float window_mask = frame * mix(0.18, 1.0, lit);
+    ALBEDO = mix(wall_color, window_color, window_mask * 0.88);
+    METALLIC = 0.16;
+    ROUGHNESS = 0.72;
+    EMISSION = window_color * window_mask * night_factor;
+}
+"""
+    var mat := ShaderMaterial.new()
+    mat.shader = shader
+    mat.set_shader_parameter("wall_color", Color(0.10 + rng.randf() * 0.09, 0.15 + rng.randf() * 0.10, 0.22 + rng.randf() * 0.13))
+    mat.set_shader_parameter("window_color", Color(0.72, 0.84, 1.0))
+    mat.set_shader_parameter("window_grid", Vector2(7.0, 18.0))
+    return mat
 
 func _build_test_city() -> void:
     city_root = Node3D.new()
@@ -157,6 +229,9 @@ func _build_test_city() -> void:
                 continue
             var height := rng.randf_range(14.0, 64.0)
             var width := rng.randf_range(8.0, 12.0)
+            if x == SPAWN_BUILDING_X and z == SPAWN_BUILDING_Z:
+                height = SPAWN_BUILDING_HEIGHT
+                width = SPAWN_BUILDING_WIDTH
             var body := StaticBody3D.new()
             body.name = "Building_%d_%d" % [x, z]
             body.position = Vector3(x * 21.0, height * 0.5, z * 21.0)
@@ -169,11 +244,7 @@ func _build_test_city() -> void:
             var box := BoxMesh.new()
             box.size = shape.size
             visual.mesh = box
-            var mat := StandardMaterial3D.new()
-            mat.albedo_color = Color(0.16 + rng.randf() * 0.12, 0.20 + rng.randf() * 0.12, 0.28 + rng.randf() * 0.12)
-            mat.metallic = 0.18
-            mat.roughness = 0.72
-            visual.material_override = mat
+            visual.material_override = _make_building_material(rng)
             body.add_child(visual)
             city_root.add_child(body)
 
@@ -223,13 +294,18 @@ func _physics_process(delta: float) -> void:
         player_body.velocity.y -= gravity * delta
         player_body.move_and_slide()
 
+    if web_visible and not web_attached:
+        web_flight_left -= delta
+        if web_flight_left <= 0.0:
+            web_visible = false
+
     _draw_web()
     if status_label:
         status_label.text = "SPIDER VR | " + ("XR ACTIVE (unverified)" if xr_active else "XR NOT ACTIVE")
         status_label.text += "\n" + xr_status
         status_label.text += "\n" + camera_permission_status
-        status_label.text += "\nCollision body: ON | Buildings: temporary test geometry"
-        status_label.text += "\nHand tracking: NOT CONNECTED | Aim dot: debug head-ray only"
+        status_label.text += "\nSpawn: rooftop | Building collision: ON | Procedural window facade: ON"
+        status_label.text += "\nHand tracking: NOT CONNECTED | Aim: temporary head-ray test"
 
 func _update_aim() -> void:
     var mat := aim_dot.material_override as StandardMaterial3D
@@ -252,43 +328,60 @@ func _update_aim() -> void:
         aim_dot.visible = true
 
 func _debug_fire_web() -> void:
+    web_end = aim_point
+    web_visible = true
     if not aim_valid:
+        web_attached = false
+        web_flight_left = 0.28
         return
     web_anchor = aim_point
-    var head_pos := player_body.global_position + Vector3.UP * player_height * 0.43
+    var head_pos := camera.global_position
     rope_length = clampf(head_pos.distance_to(web_anchor), 5.0, web_range)
     web_attached = true
-    if player_body.velocity.length() < 5.0:
-        player_body.velocity += -camera.global_basis.z * 5.0
 
 func _update_swing(delta: float) -> void:
-    player_body.velocity.y -= gravity * delta
-    var head_pos := player_body.global_position + Vector3.UP * player_height * 0.43
+    var head_pos := camera.global_position
     var offset := head_pos - web_anchor
     var distance := offset.length()
-    if distance > rope_length:
-        var radial := offset / maxf(distance, 0.001)
-        var corrected_head := web_anchor + radial * rope_length
-        var corrected_body := corrected_head - Vector3.UP * player_height * 0.43
+    var radial := offset.normalized() if distance > 0.001 else Vector3.UP
+
+    # Reel the web in gradually. The shortening rope transfers its tension to the player,
+    # allowing an upward pull when the anchor is above the player.
+    rope_length = maxf(4.5, rope_length - web_reel_speed * delta)
+
+    player_body.velocity += Vector3.DOWN * gravity * delta
+    var predicted_head := head_pos + player_body.velocity * delta
+    var predicted_offset := predicted_head - web_anchor
+    var predicted_distance := predicted_offset.length()
+
+    if predicted_distance > rope_length:
+        var direction := predicted_offset / maxf(predicted_distance, 0.001)
+        var corrected_head := web_anchor + direction * rope_length
+        var corrected_body := corrected_head - (camera.global_position - player_body.global_position)
         player_body.global_position = corrected_body
-        var outward_speed := player_body.velocity.dot(radial)
-        if outward_speed > 0.0:
-            player_body.velocity -= radial * outward_speed
-        player_body.velocity += Vector3.DOWN * swing_pull * delta
+        var radial_speed := player_body.velocity.dot(direction)
+        if radial_speed > 0.0:
+            player_body.velocity -= direction * radial_speed
+
+        # A small inward pull keeps the line taut and gives the swing a readable lift.
+        var tension_accel := minf(13.0, (predicted_distance - rope_length) * 9.0)
+        player_body.velocity -= direction * tension_accel * delta
+
     player_body.move_and_slide()
 
 func _draw_web() -> void:
     web_line.clear_surfaces()
-    if not web_attached:
+    if not web_visible:
         return
     web_line.surface_begin(Mesh.PRIMITIVE_LINES)
     web_line.surface_set_color(Color(0.92, 0.96, 1.0))
     web_line.surface_add_vertex(camera.global_position)
-    web_line.surface_add_vertex(web_anchor)
+    web_line.surface_add_vertex(web_anchor if web_attached else web_end)
     web_line.surface_end()
 
 func _release_web() -> void:
     web_attached = false
+    web_visible = false
 
 func _update_gyro(delta: float) -> void:
     var angular_velocity: Vector3 = Input.get_gyroscope() - gyro_offset
