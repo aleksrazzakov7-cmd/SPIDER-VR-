@@ -724,12 +724,16 @@ func _update_multi_web_swing(delta: float) -> void:
     var attached_count := 0
     for side in hand_webs.keys():
         var tether: Dictionary = hand_webs[side]
+        if bool(tether.get("attached", false)):
+            attached_count += 1
+    for side in hand_webs.keys():
+        var tether: Dictionary = hand_webs[side]
         if not bool(tether.get("attached", false)):
             continue
-        attached_count += 1
         tether["length"] = maxf(3.2, float(tether["length"]) - web_reel_speed * delta)
         hand_webs[side] = tether
-        var offset := camera.global_position - (tether["anchor"] as Vector3)
+        var anchor: Vector3 = tether["anchor"]
+        var offset := camera.global_position - anchor
         if offset.length() > 0.001:
             player_body.velocity += -offset.normalized() * (web_pull_acceleration * delta / maxf(1.0, float(attached_count)))
 
