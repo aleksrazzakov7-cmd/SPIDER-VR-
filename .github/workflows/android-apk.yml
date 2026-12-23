@@ -93,6 +93,8 @@ jobs:
           mkdir -p build
           "$GODOT_BIN" --headless --path . --export-debug Android build/SPIDER-VR-debug.apk
           test -s build/SPIDER-VR-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions build/SPIDER-VR-debug.apk | grep -q "android.permission.CAMERA"
+          unzip -l build/SPIDER-VR-debug.apk | grep -q "lib/arm64-v8a/libgodot_android.so"
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
