@@ -84,6 +84,7 @@ jobs:
           grep -E "compileSdk|targetSdk|buildTools|ndkVersion" android/config.gradle
 
       - name: Export debug APK with native hand tracking
+        shell: bash
         run: |
           mkdir -p build
           "$GODOT_BIN" --headless --path . --export-debug Android build/SPIDER-VR-debug.apk
@@ -96,16 +97,7 @@ jobs:
             if unzip -p build/SPIDER-VR-debug.apk "$DEX_FILE" | strings | grep -q "SpiderHandTrackingPlugin"; then
               FOUND_PLUGIN_CLASS=1
             fi
-          done < <(unzip -Z1 build/SPIDER-VR-debug.apk | grep -E '^classes([0-9]+)?\.dex
-
-      - name: Upload installable APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: SPIDER-VR-Android-APK
-          path: build/SPIDER-VR-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-)
+          done < <(unzip -Z1 build/SPIDER-VR-debug.apk | grep -E "^classes([0-9]+)?[.]dex$")
           test "$FOUND_PLUGIN_CLASS" -eq 1
 
       - name: Upload installable APK
