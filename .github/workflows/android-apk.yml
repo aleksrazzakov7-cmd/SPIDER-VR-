@@ -36,7 +36,7 @@ jobs:
           packages: platform-tools
 
       - name: Install Android build packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;23.2.8568313"
 
       - name: Build native CameraX + MediaPipe hand-tracking plugin
         run: |
@@ -65,6 +65,10 @@ jobs:
           unzip -q "$HOME/.local/share/godot/export_templates/4.3.stable/android_source.zip" -d android
           test -x android/gradlew
           chmod +x android/gradlew
+          sed -i "s/compileSdk         : 34/compileSdk         : 35/" android/app/config.gradle
+          sed -i "s/targetSdk          : 34/targetSdk          : 35/" android/app/config.gradle
+          sed -i "s/buildTools         : '34.0.0'/buildTools         : '35.0.0'/" android/app/config.gradle
+          grep -E "compileSdk|targetSdk|buildTools|ndkVersion" android/app/config.gradle
 
       - name: Import and validate Godot project
         run: |
