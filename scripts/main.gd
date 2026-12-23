@@ -26,6 +26,7 @@ var hand_tracking_started := false
 var hand_tracking_waiting_permission := false
 var hand_rigs: Dictionary = {}
 var tracked_hands: Dictionary = {}
+var hand_smoothed_points: Dictionary = {}
 var hand_last_seen: Dictionary = {}
 var hand_pose_state: Dictionary = {}
 var hand_webs: Dictionary = {}
@@ -235,6 +236,7 @@ func _process(_delta: float) -> void:
             if hand_rigs.has(side):
                 (hand_rigs[side]["root"] as Node3D).visible = false
             tracked_hands.erase(side)
+            hand_smoothed_points.erase(side)
             _release_hand_web(str(side))
             hand_pose_state[side] = false
 
@@ -258,6 +260,12 @@ func _process_hands(hands: Array) -> void:
         var points: Array[Vector3] = []
         for point in raw_points:
             points.append(_landmark_to_camera(point))
+        if hand_smoothed_points.has(side):
+            var previous: Array[Vector3] = hand_smoothed_points[side]
+            if previous.size() == points.size():
+                for point_index in range(points.size()):
+                    points[point_index] = previous[point_index].lerp(points[point_index], 0.42)
+        hand_smoothed_points[side] = points.duplicate()
         seen[side] = true
         tracked_hands[side] = points
         hand_last_seen[side] = now
