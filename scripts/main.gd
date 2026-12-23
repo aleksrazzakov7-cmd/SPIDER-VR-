@@ -10,7 +10,8 @@ extends Node3D
 @export_range(0.1, 3.0, 0.05) var gyro_sensitivity := 1.0
 @export var move_speed := 12.0
 
-var camera: Camera3D
+var camera: XRCamera3D
+var xr_origin: XROrigin3D
 var status_label: Label
 var gyro_offset := Vector3.ZERO
 var yaw := 0.0
@@ -18,6 +19,7 @@ var pitch := 0.0
 var sensor_seen := false
 var city_root: Node3D
 var xr_interface: XRInterface
+var xr_active := false
 var xr_status := "VR not initialized"
 
 func _ready() -> void:
@@ -35,16 +37,22 @@ func _initialize_mobile_vr() -> void:
         return
     if xr_interface.initialize():
         get_viewport().use_xr = true
-        xr_status = "Mobile VR initialized"
+        xr_active = true
+        xr_status = "Mobile VR active: headset tracking"
     else:
-        xr_status = "Mobile VR initialization failed"
+        xr_status = "Mobile VR initialization failed; sensor fallback"
 
 func _build_camera() -> void:
-    camera = Camera3D.new()
-    camera.name = "PrototypeCamera"
-    camera.position = Vector3(0, 2.0, 0)
+    xr_origin = XROrigin3D.new()
+    xr_origin.name = "XROrigin"
+    xr_origin.position = Vector3(0, 1.7, 0)
+    add_child(xr_origin)
+
+    camera = XRCamera3D.new()
+    camera.name = "HeadCamera"
+    camera.position = Vector3.ZERO
     camera.current = true
-    add_child(camera)
+    xr_origin.add_child(camera)
 
 func _build_hud() -> void:
     var layer := CanvasLayer.new()
@@ -133,12 +141,12 @@ func _unhandled_input(event: InputEvent) -> void:
         Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _physics_process(delta: float) -> void:
-    if gyro_enabled:
-        _update_gyro(delta)
-    else:
-        _update_keyboard_look(delta)
-
-    camera.rotation = Vector3(pitch, yaw, 0.0)
+    if not xr_active:
+        if gyro_enabled:
+            _update_gyro(delta)
+        else:
+            _update_keyboard_look(delta)
+        camera.rotation = Vector3(pitch, yaw, 0.0)
 
     var move := Vector3.ZERO
     if Input.is_action_pressed("move_forward"):
