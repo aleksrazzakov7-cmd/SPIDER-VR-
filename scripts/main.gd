@@ -2,10 +2,10 @@ extends Node3D
 
 @export var gyro_enabled := true
 @export_range(0.1, 3.0, 0.05) var gyro_sensitivity := 1.0
-@export var gravity := 24.0
+@export var gravity := 12.0
 @export var web_range := 110.0
 @export var web_reel_speed := 0.28
-@export var web_pull_acceleration := 3.5
+@export var web_pull_acceleration := 5.5
 @export var player_radius := 0.38
 @export var player_height := 1.7
 
