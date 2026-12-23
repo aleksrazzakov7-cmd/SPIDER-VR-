@@ -451,11 +451,11 @@ func _is_web_pose(points: Array[Vector3]) -> bool:
     return index_folded and ring_folded and middle_extended and pinky_extended
 
 func _hand_palm_direction(points: Array[Vector3]) -> Vector3:
-    # The index finger is held extended in the web-shooting pose, so its
-    # tracked direction is the most stable hand-controlled aiming vector.
-    var direction := (points[8] - points[5]).normalized()
+    # The index finger is curled during the web gesture. Aim from the wrist
+    # toward the middle-finger base so the direction remains stable.
+    var direction := (points[9] - points[0]).normalized()
     if direction.length() < 0.1:
-        direction = (points[8] - points[0]).normalized()
+        direction = (points[9] - points[5]).normalized()
     if direction.length() < 0.1:
         direction = Vector3(0, 0, -1)
     return direction
