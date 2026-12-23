@@ -88,6 +88,13 @@ jobs:
           sed -i "s/buildTools         : '34.0.0'/buildTools         : '35.0.0'/" android/build/config.gradle
           grep -E "compileSdk|targetSdk|buildTools|ndkVersion" android/build/config.gradle
 
+      - name: Verify mobile VR export configuration
+        run: |
+          grep -q "xr_features/xr_mode=1" export_presets.cfg
+          grep -q "screen/orientation=1" export_presets.cfg
+          grep -q "get_viewport().use_xr = true" scripts/main.gd
+          grep -q "Native mobile" scripts/main.gd
+
       - name: Export debug APK with native hand tracking
         shell: bash
         run: |
