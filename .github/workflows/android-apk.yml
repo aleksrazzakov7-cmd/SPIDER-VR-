@@ -77,6 +77,11 @@ jobs:
           TEMPLATE_ROOT="$(dirname "$GRADLEW")"
           cp -a "$TEMPLATE_ROOT"/. android/build/
           chmod +x android/build/gradlew
+          echo "4.3.stable" > android/.build_version
+          touch android/build/.gdignore
+          echo "Installed Android template files:"
+          find android/build -maxdepth 2 -type f | sort | head -n 80
+          test -s android/build/build.gradle
           test -s android/build/config.gradle
           sed -i "s/compileSdk         : 34/compileSdk         : 35/" android/build/config.gradle
           sed -i "s/targetSdk          : 34/targetSdk          : 35/" android/build/config.gradle
