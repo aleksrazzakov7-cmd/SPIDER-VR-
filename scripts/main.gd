@@ -4,7 +4,8 @@ extends Node3D
 @export_range(0.1, 3.0, 0.05) var gyro_sensitivity := 1.0
 @export var gravity := 24.0
 @export var web_range := 110.0
-@export var web_reel_speed := 1.35
+@export var web_reel_speed := 0.28
+@export var web_pull_acceleration := 3.5
 @export var player_radius := 0.38
 @export var player_height := 1.7
 
@@ -340,34 +341,52 @@ func _debug_fire_web() -> void:
     web_attached = true
 
 func _update_swing(delta: float) -> void:
-    var head_pos := camera.global_position
+    # The web behaves like a real tether: gravity creates the pendulum swing,
+    # while a slow winch continuously shortens the rope and draws the player in.
+    var camera_offset := camera.global_position - player_body.global_position
+    var head_pos := player_body.global_position + camera_offset
     var offset := head_pos - web_anchor
     var distance := offset.length()
     var radial := offset.normalized() if distance > 0.001 else Vector3.UP
 
-    # Pull toward the anchor while shortening the line. If the anchor is above,
-    # the pull has an upward component; gravity and tangential velocity still create a swing.
-    rope_length = maxf(4.5, rope_length - web_reel_speed * delta)
-    player_body.velocity += -radial * 16.0 * delta
+    # Slow, steady pull-in. This must not cancel the sideways swing momentum.
+    rope_length = maxf(3.2, rope_length - web_reel_speed * delta)
     player_body.velocity += Vector3.DOWN * gravity * delta
+    player_body.velocity += -radial * web_pull_acceleration * delta
+
+    # Predict the next head position and keep the tether taut.
     var predicted_head := head_pos + player_body.velocity * delta
     var predicted_offset := predicted_head - web_anchor
     var predicted_distance := predicted_offset.length()
-
     if predicted_distance > rope_length:
         var direction := predicted_offset / maxf(predicted_distance, 0.001)
+        var extension := predicted_distance - rope_length
         var corrected_head := web_anchor + direction * rope_length
-        var corrected_body := corrected_head - (camera.global_position - player_body.global_position)
-        player_body.global_position = corrected_body
+        player_body.global_position = corrected_head - camera_offset
+
+        # Remove only outward velocity. Tangential velocity remains, so the
+        # player keeps swinging instead of being glued motionless to the anchor.
         var radial_speed := player_body.velocity.dot(direction)
         if radial_speed > 0.0:
             player_body.velocity -= direction * radial_speed
 
-        # A small inward pull keeps the line taut and gives the swing a readable lift.
-        var tension_accel := minf(13.0, (predicted_distance - rope_length) * 9.0)
+        # Gentle rope tension, scaled to how far the tether stretched.
+        var tension_accel := minf(7.0, extension * 5.0)
         player_body.velocity -= direction * tension_accel * delta
 
     player_body.move_and_slide()
+
+    # Re-check after collision resolution so the rope cannot silently go slack.
+    var final_head := camera.global_position
+    var final_offset := final_head - web_anchor
+    var final_distance := final_offset.length()
+    if final_distance > rope_length:
+        var direction := final_offset / maxf(final_distance, 0.001)
+        var corrected_head := web_anchor + direction * rope_length
+        player_body.global_position -= final_head - corrected_head
+        var outward_speed := player_body.velocity.dot(direction)
+        if outward_speed > 0.0:
+            player_body.velocity -= direction * outward_speed
 
 func _draw_web() -> void:
     web_line.clear_surfaces()
