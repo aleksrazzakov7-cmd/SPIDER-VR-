@@ -134,7 +134,7 @@ func _make_button(caption: String, callback: Callable, primary := false) -> Butt
     normal.content_margin_left = 16
     normal.content_margin_right = 16
     button.add_theme_stylebox_override("normal", normal)
-    var hover := normal.duplicate()
+    var hover := normal.duplicate() as StyleBoxFlat
     hover.bg_color = Color(1.0, 0.18, 0.25) if primary else Color(0.14, 0.18, 0.25)
     button.add_theme_stylebox_override("hover", hover)
     button.add_theme_color_override("font_color", TEXT)
