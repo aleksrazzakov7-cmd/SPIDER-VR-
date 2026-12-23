@@ -21,6 +21,30 @@ var xr_interface: XRInterface
 var xr_active := false
 var xr_status := "VR interface not verified"
 var camera_permission_status := "Camera permission not checked"
+var hand_tracking_plugin: Object
+var hand_tracking_started := false
+var hand_tracking_waiting_permission := false
+var hand_rigs: Dictionary = {}
+var tracked_hands: Dictionary = {}
+var hand_last_seen: Dictionary = {}
+var hand_pose_state: Dictionary = {}
+var training_hand_seen := false
+var training_pose_seen := false
+var training_release_seen := false
+var training_complete := false
+var training_status_label: Label
+var training_start_button: Button
+var web_owner := ""
+var web_origin := Vector3.ZERO
+
+const HAND_BONE_PAIRS := [
+    [0, 1], [1, 2], [2, 3], [3, 4],
+    [0, 5], [5, 6], [6, 7], [7, 8],
+    [5, 9], [9, 10], [10, 11], [11, 12],
+    [9, 13], [13, 14], [14, 15], [15, 16],
+    [13, 17], [17, 18], [18, 19], [19, 20],
+    [0, 17]
+]
 
 var web_anchor := Vector3.ZERO
 var web_attached := false
@@ -48,7 +72,7 @@ func _ready() -> void:
     _build_aim_dot()
     _build_status()
     _build_startup_controls()
-    _request_camera_permission()
+    _setup_hand_tracking()
     _initialize_mobile_vr()
     Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
     _reset_gyro_center()
@@ -121,31 +145,303 @@ func _build_startup_controls() -> void:
     startup_panel.anchor_right = 0.5
     startup_panel.anchor_top = 0.5
     startup_panel.anchor_bottom = 0.5
-    startup_panel.offset_left = -300
-    startup_panel.offset_right = 300
-    startup_panel.offset_top = -205
-    startup_panel.offset_bottom = 205
+    startup_panel.offset_left = -310
+    startup_panel.offset_right = 310
+    startup_panel.offset_top = -230
+    startup_panel.offset_bottom = 230
     layer.add_child(startup_panel)
 
     var column := VBoxContainer.new()
-    column.add_theme_constant_override("separation", 10)
+    column.add_theme_constant_override("separation", 12)
     startup_panel.add_child(column)
     var title := Label.new()
-    title.text = "SPIDER VR — УПРАВЛЕНИЕ"
+    title.text = "SPIDER VR — ОБУЧЕНИЕ РУКАМ"
     title.add_theme_font_size_override("font_size", 25)
     column.add_child(title)
 
     var controls := Label.new()
     controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    controls.text = "ВЗГЛЯД: гироскоп телефона.\nR: заново выставить центр гироскопа.\nG: включить/выключить гироскоп (тест).\nПК: удерживай левую кнопку мыши для тестового выстрела, отпусти для сброса паутины.\n\nПЛАНИРУЕМОЕ УПРАВЛЕНИЕ: средний + безымянный палец — выстрел; разжать — отпустить; другая рука — круглое меню режимов.\n\nОТСЛЕЖИВАНИЕ РУК ПОКА НЕ ПОДКЛЮЧЕНО. Разрешение камеры само по себе пальцы не распознаёт."
+    controls.text = "1. Поднеси руку к ЗАДНЕЙ камере телефона. Перчатка появится прямо перед тобой.\n2. Разведи пальцы и поверни кисть: прицел следует за направлением ладони.\n3. Согни СРЕДНИЙ и БЕЗЫМЯННЫЙ пальцы, оставив указательный и мизинец вытянутыми. Веб-шутер выстрелит один раз.\n4. Разожми пальцы, чтобы отпустить паутину. Пока она держится, ты раскачиваешься и медленно подтягиваешься к точке.\n\nКамера отслеживает до двух рук. Если рука пропала из кадра, её паутина отпускается."
     controls.add_theme_font_size_override("font_size", 17)
     column.add_child(controls)
 
-    var close_button := Button.new()
-    close_button.text = "ПОНЯТНО"
-    close_button.custom_minimum_size.y = 48
-    close_button.pressed.connect(func(): startup_panel.visible = false)
-    column.add_child(close_button)
+    training_status_label = Label.new()
+    training_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    training_status_label.text = "Запуск распознавания рук..."
+    training_status_label.add_theme_font_size_override("font_size", 16)
+    column.add_child(training_status_label)
+
+    training_start_button = Button.new()
+    training_start_button.text = "НАЧАТЬ ИГРУ"
+    training_start_button.custom_minimum_size.y = 52
+    training_start_button.disabled = true
+    training_start_button.pressed.connect(_finish_hand_training)
+    column.add_child(training_start_button)
+
+func _finish_hand_training() -> void:
+    if OS.get_name() == "Android" and not training_release_seen:
+        return
+    training_complete = true
+    startup_panel.visible = false
+
+func _setup_hand_tracking() -> void:
+    if OS.get_name() != "Android":
+        camera_permission_status = "Hand tracking runs on Android; PC mouse is only a development test"
+        training_status_label.text = "Для проверки камеры собери APK и запусти на телефоне."
+        training_start_button.disabled = false
+        return
+    if not Engine.has_singleton("SpiderHandTracking"):
+        camera_permission_status = "SpiderHandTracking Android plugin is missing"
+        training_status_label.text = "Модуль распознавания не загрузился. Игра не запустится без трекера рук."
+        return
+    hand_tracking_plugin = Engine.get_singleton("SpiderHandTracking")
+    hand_tracking_plugin.connect("hands_frame", _on_hands_frame)
+    hand_tracking_plugin.connect("tracking_error", _on_hand_tracking_error)
+    var permissions := OS.get_granted_permissions()
+    if "android.permission.CAMERA" in permissions:
+        _start_hand_tracking()
+    else:
+        hand_tracking_waiting_permission = true
+        camera_permission_status = "Requesting rear camera permission"
+        OS.request_permissions()
+        training_status_label.text = "Разреши доступ к камере, чтобы включить распознавание рук."
+
+func _start_hand_tracking() -> void:
+    if hand_tracking_started or hand_tracking_plugin == null:
+        return
+    if hand_tracking_plugin.startTracking():
+        hand_tracking_started = true
+        hand_tracking_waiting_permission = false
+        camera_permission_status = "MediaPipe hand tracking started; waiting for camera frames"
+        training_status_label.text = "Камера включена. Покажи одну руку задней камере."
+    else:
+        camera_permission_status = "Could not start CameraX / MediaPipe"
+        training_status_label.text = "Не удалось запустить камеру или модель распознавания."
+
+func _on_hand_tracking_error(message: String) -> void:
+    camera_permission_status = message
+    if training_status_label:
+        training_status_label.text = message
+
+func _process(_delta: float) -> void:
+    if hand_tracking_waiting_permission and not hand_tracking_started:
+        if "android.permission.CAMERA" in OS.get_granted_permissions():
+            _start_hand_tracking()
+
+    var now := Time.get_ticks_msec()
+    for side in hand_last_seen.keys():
+        if now - int(hand_last_seen[side]) > 260:
+            if hand_rigs.has(side):
+                (hand_rigs[side]["root"] as Node3D).visible = false
+            tracked_hands.erase(side)
+            if web_owner == str(side):
+                _release_web()
+            hand_pose_state[side] = false
+
+func _on_hands_frame(hands: Array) -> void:
+    var now := Time.get_ticks_msec()
+    var seen: Dictionary = {}
+    for hand_data in hands:
+        if not hand_data is Dictionary:
+            continue
+        var side := str(hand_data.get("side", "Unknown"))
+        if side == "Unknown":
+            side = "Hand" + str(seen.size())
+        var raw_points = hand_data.get("landmarks", [])
+        if not raw_points is Array or raw_points.size() != 21:
+            continue
+        var points: Array[Vector3] = []
+        for point in raw_points:
+            points.append(_landmark_to_camera(point))
+        seen[side] = true
+        tracked_hands[side] = points
+        hand_last_seen[side] = now
+        _update_hand_rig(side, points)
+
+        var pose := _is_web_pose(points)
+        var was_pose := bool(hand_pose_state.get(side, false))
+        hand_pose_state[side] = pose
+        if pose:
+            training_hand_seen = true
+            training_pose_seen = true
+            if not was_pose and training_status_label:
+                training_status_label.text = "Жест паутины распознан. Теперь разожми средний и безымянный пальцы."
+        elif was_pose:
+            if web_owner == side:
+                _release_web()
+            if training_pose_seen:
+                training_release_seen = true
+
+        if pose and not was_pose and training_complete:
+            _fire_from_hand(side, points)
+
+    for side in hand_rigs.keys():
+        if not seen.has(side) and now - int(hand_last_seen.get(side, 0)) > 260:
+            (hand_rigs[side]["root"] as Node3D).visible = false
+            tracked_hands.erase(side)
+            if web_owner == str(side):
+                _release_web()
+            hand_pose_state[side] = false
+
+    if training_hand_seen and not training_pose_seen and training_status_label:
+        training_status_label.text = "Рука найдена. Согни средний и безымянный пальцы."
+    elif training_pose_seen and not training_release_seen and training_status_label:
+        training_status_label.text = "Жест распознан. Разожми пальцы, чтобы завершить обучение."
+    elif training_release_seen and training_status_label:
+        training_status_label.text = "Отлично! Жест и отпускание распознаны. Можно начинать."
+        training_start_button.disabled = false
+
+func _landmark_to_camera(point: Dictionary) -> Vector3:
+    var x := (float(point.get("x", 0.5)) - 0.5) * 0.82
+    var y := (0.5 - float(point.get("y", 0.5))) * 0.62
+    var z := -0.62 + clampf(float(point.get("z", 0.0)) * 0.35, -0.18, 0.18)
+    return Vector3(x, y, z)
+
+func _create_hand_rig(side: String) -> Dictionary:
+    var root := Node3D.new()
+    root.name = "SpiderGlove_" + side
+    camera.add_child(root)
+
+    var glove_mat := StandardMaterial3D.new()
+    glove_mat.albedo_color = Color(0.012, 0.014, 0.019)
+    glove_mat.roughness = 0.82
+    var seam_mat := StandardMaterial3D.new()
+    seam_mat.albedo_color = Color(0.18, 0.025, 0.035)
+    seam_mat.metallic = 0.25
+    var joints: Array[MeshInstance3D] = []
+    for i in range(21):
+        var joint := MeshInstance3D.new()
+        var sphere := SphereMesh.new()
+        sphere.radius = 0.023 if i > 0 else 0.032
+        sphere.height = sphere.radius * 2.0
+        joint.mesh = sphere
+        joint.material_override = glove_mat
+        root.add_child(joint)
+        joints.append(joint)
+
+    var bones: Array[MeshInstance3D] = []
+    for pair in HAND_BONE_PAIRS:
+        var bone := MeshInstance3D.new()
+        var segment := CylinderMesh.new()
+        segment.top_radius = 0.017
+        segment.bottom_radius = 0.020
+        segment.height = 1.0
+        segment.radial_segments = 7
+        bone.mesh = segment
+        bone.material_override = glove_mat
+        root.add_child(bone)
+        bones.append(bone)
+
+    var palm := MeshInstance3D.new()
+    var palm_mesh := SphereMesh.new()
+    palm_mesh.radius = 0.075
+    palm_mesh.height = 0.10
+    palm.mesh = palm_mesh
+    palm.scale = Vector3(1.15, 1.0, 0.55)
+    palm.material_override = glove_mat
+    root.add_child(palm)
+
+    var cuff := MeshInstance3D.new()
+    var cuff_mesh := CylinderMesh.new()
+    cuff_mesh.top_radius = 0.047
+    cuff_mesh.bottom_radius = 0.052
+    cuff_mesh.height = 0.075
+    cuff.mesh = cuff_mesh
+    cuff.material_override = seam_mat
+    root.add_child(cuff)
+
+    var shooter := MeshInstance3D.new()
+    var shooter_mesh := BoxMesh.new()
+    shooter_mesh.size = Vector3(0.065, 0.025, 0.075)
+    shooter.mesh = shooter_mesh
+    shooter.material_override = seam_mat
+    root.add_child(shooter)
+    return {"root": root, "joints": joints, "bones": bones, "palm": palm, "cuff": cuff, "shooter": shooter}
+
+func _update_hand_rig(side: String, points: Array[Vector3]) -> void:
+    var rig: Dictionary
+    if not hand_rigs.has(side):
+        rig = _create_hand_rig(side)
+        hand_rigs[side] = rig
+    else:
+        rig = hand_rigs[side]
+    (rig["root"] as Node3D).visible = true
+
+    var joints: Array = rig["joints"]
+    for i in range(21):
+        joints[i].position = points[i]
+
+    var bones: Array = rig["bones"]
+    for i in range(HAND_BONE_PAIRS.size()):
+        var pair: Array = HAND_BONE_PAIRS[i]
+        var start: Vector3 = points[pair[0]]
+        var finish: Vector3 = points[pair[1]]
+        var direction := finish - start
+        bones[i].position = (start + finish) * 0.5
+        if direction.length() > 0.001:
+            bones[i].scale = Vector3.ONE * Vector3(1.0, direction.length(), 1.0)
+            bones[i].quaternion = Quaternion(Vector3.UP, direction.normalized())
+
+    var palm_center := (points[0] + points[5] + points[9] + points[17]) * 0.25
+    (rig["palm"] as MeshInstance3D).position = palm_center
+    var forearm_direction := (points[9] - points[0]).normalized()
+    (rig["cuff"] as MeshInstance3D).position = points[0] - forearm_direction * 0.035
+    (rig["cuff"] as MeshInstance3D).quaternion = Quaternion(Vector3.UP, forearm_direction)
+    (rig["shooter"] as MeshInstance3D).position = points[0] - forearm_direction * 0.005 + Vector3(0, 0.035, 0.012)
+
+func _is_web_pose(points: Array[Vector3]) -> bool:
+    var wrist := points[0]
+    var index_extended := wrist.distance_to(points[8]) > wrist.distance_to(points[5]) * 1.16
+    var middle_folded := wrist.distance_to(points[12]) < wrist.distance_to(points[9]) * 1.10
+    var ring_folded := wrist.distance_to(points[16]) < wrist.distance_to(points[13]) * 1.10
+    var pinky_extended := wrist.distance_to(points[20]) > wrist.distance_to(points[17]) * 1.14
+    return index_extended and middle_folded and ring_folded and pinky_extended
+
+func _hand_palm_direction(points: Array[Vector3]) -> Vector3:
+    var direction := (points[9] - points[0]).cross(points[17] - points[5]).normalized()
+    if direction.length() < 0.1:
+        direction = Vector3(0, 0, -1)
+    return direction
+
+func _fire_from_hand(side: String, points: Array[Vector3]) -> void:
+    var origin := camera.to_global(points[0])
+    var direction := (camera.global_basis * _hand_palm_direction(points)).normalized()
+    web_origin = origin
+    web_owner = side
+    var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * web_range)
+    query.collision_mask = 1
+    query.exclude = [player_body.get_rid()]
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    web_visible = true
+    if hit.is_empty():
+        web_attached = false
+        web_end = origin + direction * web_range
+        web_flight_left = 0.35
+        return
+    web_anchor = hit.position
+    web_end = web_anchor
+    rope_length = clampf(origin.distance_to(web_anchor), 3.2, web_range)
+    web_attached = true
+    web_flight_left = 0.0
+
+func _update_hand_aim() -> void:
+    if tracked_hands.is_empty():
+        aim_valid = false
+        aim_dot.visible = false
+        return
+    var side = tracked_hands.keys()[0]
+    var points: Array = tracked_hands[side]
+    var origin := camera.to_global(points[0])
+    var direction := (camera.global_basis * _hand_palm_direction(points)).normalized()
+    var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * web_range)
+    query.collision_mask = 1
+    query.exclude = [player_body.get_rid()]
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    aim_valid = not hit.is_empty()
+    aim_dot.visible = true
+    aim_dot.global_position = hit.position if aim_valid else origin + direction * web_range
+    (aim_dot.material_override as StandardMaterial3D).albedo_color = Color(0.20, 1.0, 0.35) if aim_valid else Color(1.0, 0.25, 0.18)
+
 
 func _build_web_visual() -> void:
     web_line = ImmediateMesh.new()
@@ -283,12 +579,17 @@ func _unhandled_input(event: InputEvent) -> void:
             _release_web()
 
 func _physics_process(delta: float) -> void:
+    if not training_complete:
+        return
     if not xr_active:
         if gyro_enabled:
             _update_gyro(delta)
         camera.rotation = Vector3(pitch, yaw, 0.0)
 
-    _update_aim()
+    if hand_tracking_started:
+        _update_hand_aim()
+    else:
+        _update_aim()
     if web_attached:
         _update_swing(delta)
     else:
@@ -306,7 +607,7 @@ func _physics_process(delta: float) -> void:
         status_label.text += "\n" + xr_status
         status_label.text += "\n" + camera_permission_status
         status_label.text += "\nSpawn: rooftop | Building collision: ON | Procedural window facade: ON"
-        status_label.text += "\nHand tracking: NOT CONNECTED | Aim: temporary head-ray test"
+        status_label.text += "\nHand tracking: " + ("MEDIAPIPE ACTIVE" if hand_tracking_started else "WAITING") + " | tracked: " + str(tracked_hands.size())
 
 func _update_aim() -> void:
     var mat := aim_dot.material_override as StandardMaterial3D
@@ -330,6 +631,8 @@ func _update_aim() -> void:
 
 func _debug_fire_web() -> void:
     web_end = aim_point
+    web_origin = camera.global_position
+    web_owner = ""
     web_visible = true
     if not aim_valid:
         web_attached = false
@@ -394,13 +697,17 @@ func _draw_web() -> void:
         return
     web_line.surface_begin(Mesh.PRIMITIVE_LINES)
     web_line.surface_set_color(Color(0.92, 0.96, 1.0))
-    web_line.surface_add_vertex(camera.global_position)
+    var line_start := web_origin if web_owner != "" else camera.global_position
+    if web_owner != "" and tracked_hands.has(web_owner):
+        line_start = camera.to_global(tracked_hands[web_owner][0])
+    web_line.surface_add_vertex(line_start)
     web_line.surface_add_vertex(web_anchor if web_attached else web_end)
     web_line.surface_end()
 
 func _release_web() -> void:
     web_attached = false
     web_visible = false
+    web_owner = ""
 
 func _update_gyro(delta: float) -> void:
     var angular_velocity: Vector3 = Input.get_gyroscope() - gyro_offset
