@@ -191,6 +191,7 @@ func _mission_catalog() -> Array:
     ]
 
 func _show_missions() -> void:
+    get_tree().paused = false
     _clear_screen()
     _add_title("STORY MODE", "СЮЖЕТ И МИССИИ", "Главы открываются по мере прохождения. Выбери доступную миссию.")
     for mission in _mission_catalog():
@@ -233,7 +234,14 @@ func _get_mission(mission_id: int) -> Dictionary:
     return {}
 
 func _start_story() -> void:
-    _show_briefing(1)
+    var next_id := 1
+    for mission in _mission_catalog():
+        var mission_id: int = mission["id"]
+        if not bool(completed_missions.get(mission_id, false)):
+            next_id = mission_id
+            break
+        next_id = mission_id
+    _show_briefing(next_id)
 
 func _start_selected_mission() -> void:
     active_mission = _get_mission(selected_mission_id)
@@ -386,6 +394,18 @@ func _show_settings() -> void:
     _add_title("OPTIONS", "НАСТРОЙКИ", "Настройки управления. VR-стереорежим пока требует отдельной проверки на устройстве.")
     var gyro_button := _make_button("ГИРОСКОП: " + ("ВКЛ" if bool(game.get("gyro_enabled")) else "ВЫКЛ"), _toggle_gyro)
     gyro_button.name = "GyroToggle"
+    var sensitivity_title := Label.new()
+    sensitivity_title.text = "ЧУВСТВИТЕЛЬНОСТЬ ГИРОСКОПА"
+    sensitivity_title.add_theme_color_override("font_color", TEXT)
+    content_box.add_child(sensitivity_title)
+    var sensitivity := HSlider.new()
+    sensitivity.min_value = 0.3
+    sensitivity.max_value = 2.5
+    sensitivity.step = 0.05
+    sensitivity.value = float(game.get("gyro_sensitivity"))
+    sensitivity.custom_minimum_size.y = 34
+    sensitivity.value_changed.connect(func(value: float): game.set("gyro_sensitivity", value))
+    content_box.add_child(sensitivity)
     _make_button("ОТКАЛИБРОВАТЬ ГИРОСКОП", func(): game.call("_reset_gyro_center"))
     _make_button("УПРАВЛЕНИЕ И ЖЕСТЫ", _show_controls)
     _add_back_button(_show_main_menu)
