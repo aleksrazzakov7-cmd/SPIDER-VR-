@@ -239,6 +239,7 @@ func _process(_delta: float) -> void:
             hand_smoothed_points.erase(side)
             _release_hand_web(str(side))
             hand_pose_state[side] = false
+            hand_last_seen.erase(side)
 
 func _on_hands_frame(json_text: String) -> void:
     var parsed = JSON.parse_string(json_text)
