@@ -238,17 +238,22 @@ func _process(_delta: float) -> void:
                 _release_web()
             hand_pose_state[side] = false
 
-func _on_hands_frame(hands: Array) -> void:
+func _on_hands_frame(json_text: String) -> void:
+    var parsed = JSON.parse_string(json_text)
+    if parsed is Array:
+        _process_hands(parsed)
+
+func _process_hands(hands: Array) -> void:
     var now := Time.get_ticks_msec()
     var seen: Dictionary = {}
     for hand_data in hands:
-        if not hand_data is Dictionary:
+        if not (hand_data is Dictionary):
             continue
         var side := str(hand_data.get("side", "Unknown"))
         if side == "Unknown":
             side = "Hand" + str(seen.size())
         var raw_points = hand_data.get("landmarks", [])
-        if not raw_points is Array or raw_points.size() != 21:
+        if not (raw_points is Array) or raw_points.size() != 21:
             continue
         var points: Array[Vector3] = []
         for point in raw_points:
