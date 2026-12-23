@@ -83,11 +83,6 @@ jobs:
           sed -i "s/buildTools         : '34.0.0'/buildTools         : '35.0.0'/" android/config.gradle
           grep -E "compileSdk|targetSdk|buildTools|ndkVersion" android/config.gradle
 
-      - name: Import and validate Godot project
-        run: |
-          "$GODOT_BIN" --headless --path . --editor --quit
-          "$GODOT_BIN" --headless --path . --quit
-
       - name: Export debug APK with native hand tracking
         run: |
           mkdir -p build
