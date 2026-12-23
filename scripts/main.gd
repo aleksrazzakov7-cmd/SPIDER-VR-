@@ -149,8 +149,8 @@ func _build_startup_controls() -> void:
     startup_panel.anchor_bottom = 0.5
     startup_panel.offset_left = -310
     startup_panel.offset_right = 310
-    startup_panel.offset_top = -230
-    startup_panel.offset_bottom = 230
+    startup_panel.offset_top = -250
+    startup_panel.offset_bottom = 250
     layer.add_child(startup_panel)
 
     var column := VBoxContainer.new()
