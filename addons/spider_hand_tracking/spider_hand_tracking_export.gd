@@ -25,7 +25,7 @@ class AndroidExportPlugin extends EditorExportPlugin:
             "androidx.camera:camera-camera2:1.4.2",
             "androidx.camera:camera-lifecycle:1.4.2",
             "androidx.camera:camera-core:1.4.2",
-            "com.google.mediapipe:tasks-vision:0.10.22"
+            "com.google.mediapipe:tasks-vision:0.10.21"
         ])
 
     func _get_name() -> String:
