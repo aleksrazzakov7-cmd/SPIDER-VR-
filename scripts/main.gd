@@ -291,8 +291,8 @@ func _process_hands(hands: Array) -> void:
         if not seen.has(side) and now - int(hand_last_seen.get(side, 0)) > 260:
             (hand_rigs[side]["root"] as Node3D).visible = false
             tracked_hands.erase(side)
-            if web_owner == str(side):
-                _release_web()
+            hand_smoothed_points.erase(side)
+            _release_hand_web(str(side))
             hand_pose_state[side] = false
 
     if training_hand_seen and not training_pose_seen and training_status_label:
