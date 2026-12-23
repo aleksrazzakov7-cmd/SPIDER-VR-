@@ -300,8 +300,8 @@ func _place_marker() -> void:
         return
     mission_marker = Node3D.new()
     mission_marker.name = "StoryObjectiveBeacon"
-    mission_marker.global_position = points[current_objective]
     game.add_child(mission_marker)
+    mission_marker.global_position = points[current_objective]
 
     var orb := MeshInstance3D.new()
     var sphere := SphereMesh.new()
@@ -355,7 +355,8 @@ func _next_mission() -> void:
 func _toggle_pause() -> void:
     if get_tree().paused:
         get_tree().paused = false
-        _start_active_mission()
+        _build_mission_hud()
+        _update_mission_hud()
     else:
         get_tree().paused = true
         _show_pause_screen()
