@@ -179,12 +179,20 @@ func _build_startup_controls() -> void:
     training_start_button.disabled = true
     training_start_button.pressed.connect(_finish_hand_training)
     column.add_child(training_start_button)
+    startup_panel.visible = false
+
+func open_hand_training() -> void:
+    if startup_panel:
+        startup_panel.visible = true
 
 func _finish_hand_training() -> void:
     if OS.get_name() == "Android" and not training_release_seen:
         return
     training_complete = true
     startup_panel.visible = false
+    var frontend := get_node_or_null("GameFrontend")
+    if frontend and frontend.has_method("on_training_completed"):
+        frontend.on_training_completed()
 
 func _setup_hand_tracking() -> void:
     if OS.get_name() != "Android":
