@@ -28,6 +28,7 @@ var hand_rigs: Dictionary = {}
 var tracked_hands: Dictionary = {}
 var hand_last_seen: Dictionary = {}
 var hand_pose_state: Dictionary = {}
+var hand_webs: Dictionary = {}
 var training_hand_seen := false
 var training_pose_seen := false
 var training_release_seen := false
@@ -234,8 +235,7 @@ func _process(_delta: float) -> void:
             if hand_rigs.has(side):
                 (hand_rigs[side]["root"] as Node3D).visible = false
             tracked_hands.erase(side)
-            if web_owner == str(side):
-                _release_web()
+            _release_hand_web(str(side))
             hand_pose_state[side] = false
 
 func _on_hands_frame(json_text: String) -> void:
@@ -272,8 +272,7 @@ func _process_hands(hands: Array) -> void:
             if not was_pose and training_status_label:
                 training_status_label.text = "Жест паутины распознан. Теперь разожми средний и безымянный пальцы."
         elif was_pose:
-            if web_owner == side:
-                _release_web()
+            _release_hand_web(side)
             if training_pose_seen:
                 training_release_seen = true
 
@@ -411,23 +410,33 @@ func _hand_palm_direction(points: Array[Vector3]) -> Vector3:
 func _fire_from_hand(side: String, points: Array[Vector3]) -> void:
     var origin := camera.to_global(points[0])
     var direction := (camera.global_basis * _hand_palm_direction(points)).normalized()
-    web_origin = origin
-    web_owner = side
     var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * web_range)
     query.collision_mask = 1
     query.exclude = [player_body.get_rid()]
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
-    web_visible = true
     if hit.is_empty():
-        web_attached = false
-        web_end = origin + direction * web_range
-        web_flight_left = 0.35
+        hand_webs[side] = {
+            "attached": false,
+            "anchor": Vector3.ZERO,
+            "end": origin + direction * web_range,
+            "length": 0.0,
+            "flight": 0.35
+        }
         return
-    web_anchor = hit.position
-    web_end = web_anchor
-    rope_length = clampf(origin.distance_to(web_anchor), 3.2, web_range)
-    web_attached = true
-    web_flight_left = 0.0
+    var anchor: Vector3 = hit.position
+    hand_webs[side] = {
+        "attached": true,
+        "anchor": anchor,
+        "end": anchor,
+        "length": clampf(origin.distance_to(anchor), 3.2, web_range),
+        "flight": 0.0
+    }
+
+func _release_hand_web(side: String) -> void:
+    hand_webs.erase(side)
+    if web_owner == side:
+        web_owner = ""
+
 
 func _update_hand_aim() -> void:
     if tracked_hands.is_empty():
@@ -595,7 +604,21 @@ func _physics_process(delta: float) -> void:
         _update_hand_aim()
     else:
         _update_aim()
-    if web_attached:
+    var has_hand_tether := false
+    for side in hand_webs.keys():
+        var tether: Dictionary = hand_webs[side]
+        if bool(tether.get("attached", false)):
+            has_hand_tether = true
+        else:
+            tether["flight"] = float(tether.get("flight", 0.0)) - delta
+            if float(tether["flight"]) <= 0.0:
+                hand_webs.erase(side)
+            else:
+                hand_webs[side] = tether
+
+    if has_hand_tether:
+        _update_multi_web_swing(delta)
+    elif web_attached:
         _update_swing(delta)
     else:
         player_body.velocity.y -= gravity * delta
@@ -696,23 +719,69 @@ func _update_swing(delta: float) -> void:
         if outward_speed > 0.0:
             player_body.velocity -= direction * outward_speed
 
+func _update_multi_web_swing(delta: float) -> void:
+    player_body.velocity += Vector3.DOWN * gravity * delta
+    var attached_count := 0
+    for side in hand_webs.keys():
+        var tether: Dictionary = hand_webs[side]
+        if not bool(tether.get("attached", false)):
+            continue
+        attached_count += 1
+        tether["length"] = maxf(3.2, float(tether["length"]) - web_reel_speed * delta)
+        hand_webs[side] = tether
+        var offset := camera.global_position - (tether["anchor"] as Vector3)
+        if offset.length() > 0.001:
+            player_body.velocity += -offset.normalized() * (web_pull_acceleration * delta / maxf(1.0, float(attached_count)))
+
+    # Solve both ropes iteratively. Tangential velocity survives, so two lines
+    # can constrain the body without turning the player into a motionless point.
+    for iteration in range(3):
+        for side in hand_webs.keys():
+            var tether: Dictionary = hand_webs[side]
+            if not bool(tether.get("attached", false)):
+                continue
+            var anchor: Vector3 = tether["anchor"]
+            var length := float(tether["length"])
+            var offset := camera.global_position - anchor
+            var distance := offset.length()
+            if distance <= length or distance < 0.001:
+                continue
+            var direction := offset / distance
+            var extension := distance - length
+            var corrected_head := anchor + direction * length
+            player_body.move_and_collide(corrected_head - camera.global_position, false)
+            var radial_speed := player_body.velocity.dot(direction)
+            if radial_speed > 0.0:
+                player_body.velocity -= direction * radial_speed
+            player_body.velocity -= direction * minf(7.0, extension * 5.0) * delta
+
+    player_body.move_and_slide()
+
 func _draw_web() -> void:
     web_line.clear_surfaces()
-    if not web_visible:
+    var has_lines := web_visible or not hand_webs.is_empty()
+    if not has_lines:
         return
     web_line.surface_begin(Mesh.PRIMITIVE_LINES)
     web_line.surface_set_color(Color(0.92, 0.96, 1.0))
-    var line_start := web_origin if web_owner != "" else camera.global_position
-    if web_owner != "" and tracked_hands.has(web_owner):
-        line_start = camera.to_global(tracked_hands[web_owner][0])
-    web_line.surface_add_vertex(line_start)
-    web_line.surface_add_vertex(web_anchor if web_attached else web_end)
+    if web_visible:
+        web_line.surface_add_vertex(web_origin if web_owner != "" else camera.global_position)
+        web_line.surface_add_vertex(web_anchor if web_attached else web_end)
+    for side in hand_webs.keys():
+        var tether: Dictionary = hand_webs[side]
+        var line_start := camera.global_position
+        if tracked_hands.has(side):
+            line_start = camera.to_global(tracked_hands[side][0])
+        var line_end: Vector3 = tether["anchor"] if bool(tether.get("attached", false)) else tether["end"]
+        web_line.surface_add_vertex(line_start)
+        web_line.surface_add_vertex(line_end)
     web_line.surface_end()
 
 func _release_web() -> void:
     web_attached = false
     web_visible = false
     web_owner = ""
+    hand_webs.clear()
 
 func _update_gyro(delta: float) -> void:
     var angular_velocity: Vector3 = Input.get_gyroscope() - gyro_offset
