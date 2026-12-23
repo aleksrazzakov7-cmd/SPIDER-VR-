@@ -1,6 +1,7 @@
 package com.spidervr.handtracking
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.SystemClock
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -82,13 +83,13 @@ class SpiderHandTrackingPlugin(godot: Godot) : GodotPlugin(godot) {
                     .build()
                 imageAnalysis.setAnalyzer(cameraExecutor!!) { image -> analyzeFrame(image) }
                 cameraProvider.unbindAll()
+                running.set(true)
                 cameraProvider.bindToLifecycle(
                     activity as LifecycleOwner,
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     imageAnalysis
                 )
                 analyzer = imageAnalysis
-                running.set(true)
             } catch (error: Exception) {
                 emitError("Не удалось запустить заднюю камеру: ${error.message}")
                 stopTrackingInternal()
@@ -101,19 +102,26 @@ class SpiderHandTrackingPlugin(godot: Godot) : GodotPlugin(godot) {
         try {
             val plane = image.planes[0]
             val buffer = plane.buffer
-            buffer.rewind()
             val bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
-            bitmap.copyPixelsFromBuffer(buffer)
+            val pixels = IntArray(image.width * image.height)
+            for (y in 0 until image.height) {
+                for (x in 0 until image.width) {
+                    val offset = y * plane.rowStride + x * plane.pixelStride
+                    val red = buffer.get(offset).toInt() and 0xff
+                    val green = buffer.get(offset + 1).toInt() and 0xff
+                    val blue = buffer.get(offset + 2).toInt() and 0xff
+                    val alpha = buffer.get(offset + 3).toInt() and 0xff
+                    pixels[y * image.width + x] = Color.argb(alpha, red, green, blue)
+                }
+            }
+            bitmap.setPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
             val mpImage = BitmapImageBuilder(bitmap).build()
             val timestamp = maxOf(SystemClock.uptimeMillis(), lastTimestamp + 1L)
             lastTimestamp = timestamp
             val result = landmarker?.detectForVideo(mpImage, timestamp)
             if (result != null) {
                 val payload = serializeResult(result)
-                val activity = getActivity()
-                activity?.runOnUiThread {
-                    if (running.get()) emitSignal(HANDS_FRAME.name, payload)
-                }
+                if (running.get()) emitSignal(HANDS_FRAME.name, payload)
             }
             bitmap.recycle()
         } catch (error: Exception) {
@@ -146,8 +154,7 @@ class SpiderHandTrackingPlugin(godot: Godot) : GodotPlugin(godot) {
     }
 
     private fun emitError(message: String) {
-        val activity = getActivity()
-        activity?.runOnUiThread { emitSignal(TRACKING_ERROR.name, message) }
+        emitSignal(TRACKING_ERROR.name, message)
     }
 
     @UsedByGodot
