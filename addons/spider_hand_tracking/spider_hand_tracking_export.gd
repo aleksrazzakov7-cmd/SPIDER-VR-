@@ -8,8 +8,9 @@ func _enter_tree() -> void:
     add_export_plugin(export_plugin)
 
 func _exit_tree() -> void:
-    remove_export_plugin(export_plugin)
-    export_plugin = null
+    if export_plugin:
+        remove_export_plugin(export_plugin)
+        export_plugin = null
 
 class AndroidExportPlugin extends EditorExportPlugin:
     func _supports_platform(platform: EditorExportPlatform) -> bool:
@@ -17,8 +18,8 @@ class AndroidExportPlugin extends EditorExportPlugin:
 
     func _get_android_libraries(_platform: EditorExportPlatform, debug: bool) -> PackedStringArray:
         if debug:
-            return PackedStringArray(["spider_hand_tracking/bin/debug/SpiderHandTracking.debug.aar"])
-        return PackedStringArray(["spider_hand_tracking/bin/release/SpiderHandTracking.release.aar"])
+            return PackedStringArray(["addons/spider_hand_tracking/bin/debug/SpiderHandTracking.debug.aar"])
+        return PackedStringArray(["addons/spider_hand_tracking/bin/release/SpiderHandTracking.release.aar"])
 
     func _get_android_dependencies(_platform: EditorExportPlatform, _debug: bool) -> PackedStringArray:
         return PackedStringArray([
