@@ -232,6 +232,7 @@ func _physics_process(delta: float) -> void:
         status_label.text += "\nHand tracking: NOT CONNECTED | Aim dot: debug head-ray only"
 
 func _update_aim() -> void:
+    var mat := aim_dot.material_override as StandardMaterial3D
     var origin := camera.global_position
     var end := origin - camera.global_basis.z * web_range
     var query := PhysicsRayQueryParameters3D.create(origin, end)
@@ -242,13 +243,11 @@ func _update_aim() -> void:
     if aim_valid:
         aim_point = hit.position
         aim_dot.global_position = aim_point
-        var mat := aim_dot.material_override as StandardMaterial3D
         mat.albedo_color = Color(0.20, 1.0, 0.35)
         aim_dot.visible = true
     else:
         aim_point = end
         aim_dot.global_position = end
-        var mat := aim_dot.material_override as StandardMaterial3D
         mat.albedo_color = Color(1.0, 0.25, 0.18)
         aim_dot.visible = true
 
