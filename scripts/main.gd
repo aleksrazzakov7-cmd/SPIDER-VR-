@@ -325,7 +325,7 @@ func _create_hand_rig(side: String) -> Dictionary:
     for i in range(21):
         var joint := MeshInstance3D.new()
         var sphere := SphereMesh.new()
-        sphere.radius = 0.023 if i > 0 else 0.032
+        sphere.radius = 0.009 if i > 0 else 0.014
         sphere.height = sphere.radius * 2.0
         joint.mesh = sphere
         joint.material_override = glove_mat
@@ -336,8 +336,8 @@ func _create_hand_rig(side: String) -> Dictionary:
     for pair in HAND_BONE_PAIRS:
         var bone := MeshInstance3D.new()
         var segment := CylinderMesh.new()
-        segment.top_radius = 0.017
-        segment.bottom_radius = 0.020
+        segment.top_radius = 0.008
+        segment.bottom_radius = 0.010
         segment.height = 1.0
         segment.radial_segments = 7
         bone.mesh = segment
@@ -347,25 +347,25 @@ func _create_hand_rig(side: String) -> Dictionary:
 
     var palm := MeshInstance3D.new()
     var palm_mesh := SphereMesh.new()
-    palm_mesh.radius = 0.075
-    palm_mesh.height = 0.10
+    palm_mesh.radius = 0.052
+    palm_mesh.height = 0.08
     palm.mesh = palm_mesh
-    palm.scale = Vector3(1.15, 1.0, 0.55)
+    palm.scale = Vector3(1.25, 1.0, 0.42)
     palm.material_override = glove_mat
     root.add_child(palm)
 
     var cuff := MeshInstance3D.new()
     var cuff_mesh := CylinderMesh.new()
-    cuff_mesh.top_radius = 0.047
-    cuff_mesh.bottom_radius = 0.052
-    cuff_mesh.height = 0.075
+    cuff_mesh.top_radius = 0.034
+    cuff_mesh.bottom_radius = 0.039
+    cuff_mesh.height = 0.06
     cuff.mesh = cuff_mesh
     cuff.material_override = seam_mat
     root.add_child(cuff)
 
     var shooter := MeshInstance3D.new()
     var shooter_mesh := BoxMesh.new()
-    shooter_mesh.size = Vector3(0.065, 0.025, 0.075)
+    shooter_mesh.size = Vector3(0.05, 0.018, 0.06)
     shooter.mesh = shooter_mesh
     shooter.material_override = seam_mat
     root.add_child(shooter)
